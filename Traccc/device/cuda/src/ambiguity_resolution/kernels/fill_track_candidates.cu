@@ -31,6 +31,18 @@ __global__ void fill_track_candidates(
 
   // Copy the appropriate track candidate.
   res_tracks.at(globalIndex) = tracks.at(sorted_ids.at(globalIndex));
+
+  // The output holds no track states, so links to the input's track states
+  // (made by the MBF smoother) are replaced by links to their measurements.
+  const edm::track_state_collection<default_algebra>::const_device states(
+      payload.tracks_view.states);
+  for (edm::track_constituent_link& link :
+       res_tracks.constituent_links().at(globalIndex)) {
+    if (link.type == edm::track_constituent_link::track_state) {
+      link = {edm::track_constituent_link::measurement,
+              states.at(link.index).measurement_index()};
+    }
+  }
 }
 
 }  // namespace traccc::cuda::kernels
