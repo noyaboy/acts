@@ -44,13 +44,18 @@ __global__ void fill_vectors(const ambiguity_resolution_config cfg,
   if (track.constituent_links().size() < cfg.min_meas_per_track) {
     status.at(globalIndex) = 0;
   } else {
-    for (const auto& [type, meas_idx] :
+    for (const auto& [type, index] :
          track_candidates.tracks.constituent_links().at(globalIndex)) {
-      assert(type == edm::track_constituent_link::measurement);
-      meas_ids.at(globalIndex)
-          .push_back(track_candidates.measurements.at(meas_idx).identifier());
-      flat_meas_ids.push_back(
-          track_candidates.measurements.at(meas_idx).identifier());
+      // The finding algorithm links to track states when it runs the MBF
+      // smoother, and to measurements otherwise.
+      const unsigned int meas_idx =
+          type == edm::track_constituent_link::track_state
+              ? track_candidates.states.at(index).measurement_index()
+              : index;
+      const measurement_id_type meas_id =
+          track_candidates.measurements.at(meas_idx).identifier();
+      meas_ids.at(globalIndex).push_back(meas_id);
+      flat_meas_ids.push_back(meas_id);
     }
     n_meas.at(globalIndex) = track.constituent_links().size();
   }

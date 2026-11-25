@@ -63,6 +63,34 @@ void fill_pattern(edm::track_container<default_algebra>::host& track_candidates,
   }
 }
 
+// Same as fill_pattern, but the track links to track states (as the finding
+// algorithm makes them with the MBF smoother) that point at the measurements.
+void fill_pattern_with_states(
+    edm::track_container<default_algebra>::host& track_candidates,
+    const traccc::scalar pval,
+    const std::vector<measurement_id_type>& pattern) {
+  track_candidates.tracks.resize(track_candidates.tracks.size() + 1u);
+  track_candidates.tracks.pval().back() = pval;
+
+  edm::measurement_collection::const_device measurements{
+      track_candidates.measurements};
+
+  for (const auto& meas_id : pattern) {
+    const auto meas_iter =
+        std::lower_bound(measurements.identifier().begin(),
+                         measurements.identifier().end(), meas_id);
+
+    const auto meas_idx =
+        std::distance(measurements.identifier().begin(), meas_iter);
+    track_candidates.states.resize(track_candidates.states.size() + 1u);
+    track_candidates.states.measurement_index().back() =
+        static_cast<unsigned int>(meas_idx);
+    track_candidates.tracks.constituent_links().back().push_back(
+        {edm::track_constituent_link::track_state,
+         static_cast<unsigned int>(track_candidates.states.size() - 1u)});
+  }
+}
+
 bool find_pattern(
     const edm::track_container<default_algebra>::const_device& tracks,
     const std::vector<measurement_id_type>& pattern) {
@@ -238,6 +266,45 @@ TEST(CUDAAmbiguitySolverTests, GreedyResolverTest1) {
   // The first track is selected over the second one as its relative
   // shared measurement (2/7) is lower than the one of the second track
   // (2/4)
+  ASSERT_TRUE(find_pattern(res_trk_cands, {5, 14, 1, 11, 18, 16, 3}));
+}
+
+// Same as GreedyResolverTest1, with tracks that link to track states.
+TEST(CUDAAmbiguitySolverTests, GreedyResolverTrackStateLinks) {
+  // Memory resource used by the EDM.
+  vecmem::cuda::managed_memory_resource mng_mr;
+
+  // Cuda stream
+  vecmem::cuda::stream_wrapper vecmem_stream;
+  traccc::cuda::stream_wrapper stream{vecmem_stream.stream()};
+
+  // Cuda copy objects
+  vecmem::cuda::async_copy copy{stream.cudaStream()};
+
+  edm::measurement_collection::host measurements{mng_mr};
+  fill_measurements(measurements, 100);
+
+  edm::track_container<default_algebra>::host trk_cands{
+      mng_mr, vecmem::get_data(measurements)};
+  fill_pattern_with_states(trk_cands, 0.12f, {5, 14, 1, 11, 18, 16, 3});
+  fill_pattern_with_states(trk_cands, 0.53f, {3, 6, 5, 13});
+
+  traccc::cuda::greedy_ambiguity_resolution_algorithm::config_type
+      resolution_config;
+
+  traccc::cuda::greedy_ambiguity_resolution_algorithm resolution_alg_cuda(
+      resolution_config, {mng_mr}, copy, stream);
+
+  resolution_alg_cuda.get_config().min_meas_per_track = 3;
+  auto res_trk_cands_buffer = resolution_alg_cuda(
+      edm::track_container<default_algebra>::const_data(trk_cands));
+  stream.synchronize();
+  edm::track_container<default_algebra>::const_device res_trk_cands(
+      res_trk_cands_buffer);
+  // The two tracks share measurements 3 and 5, so only one is accepted
+  ASSERT_EQ(res_trk_cands.tracks.size(), 1u);
+
+  // The output links to measurements, as it holds no track states
   ASSERT_TRUE(find_pattern(res_trk_cands, {5, 14, 1, 11, 18, 16, 3}));
 }
 
