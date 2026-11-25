@@ -193,6 +193,12 @@ greedy_ambiguity_resolution_algorithm::operator()(
     m_stream.synchronize();
   }
 
+  // Tracks with fewer than min_meas_per_track measurements are rejected by
+  // fill_vectors and do not add their measurement IDs to flat_meas_ids, so
+  // only its first n_flat_meas_ids elements are initialized.
+  const unsigned int n_flat_meas_ids =
+      m_copy.get().get_size(flat_meas_ids_buffer);
+
   // Count the number of pre-accepted tracks
   unsigned int n_accepted = static_cast<unsigned int>(thrust::count(
       thrust_policy, status_buffer.ptr(), status_buffer.ptr() + n_tracks, 1));
@@ -224,13 +230,13 @@ greedy_ambiguity_resolution_algorithm::operator()(
   // Sort the flat measurement id vector, which is required to count the
   // number of unique measurements
   thrust::sort(thrust_policy, flat_meas_ids_buffer.ptr(),
-               flat_meas_ids_buffer.ptr() + n_cands_total);
+               flat_meas_ids_buffer.ptr() + n_flat_meas_ids);
 
   // Count the number of unique measurements
-  const unsigned int meas_count =
-      static_cast<unsigned int>(thrust::unique_count(
-          thrust_policy, flat_meas_ids_buffer.ptr(),
-          flat_meas_ids_buffer.ptr() + n_cands_total, thrust::equal_to<int>()));
+  const unsigned int meas_count = static_cast<unsigned int>(
+      thrust::unique_count(thrust_policy, flat_meas_ids_buffer.ptr(),
+                           flat_meas_ids_buffer.ptr() + n_flat_meas_ids,
+                           thrust::equal_to<int>()));
 
   // Unique measurement ids
   vecmem::data::vector_buffer<measurement_id_type> unique_meas_buffer{
@@ -245,7 +251,7 @@ greedy_ambiguity_resolution_algorithm::operator()(
 
   // Counting can be done using reduce_by_key and constant iterator
   thrust::reduce_by_key(thrust_policy, flat_meas_ids_buffer.ptr(),
-                        flat_meas_ids_buffer.ptr() + n_cands_total,
+                        flat_meas_ids_buffer.ptr() + n_flat_meas_ids,
 #if THRUST_VERSION >= 300100
                         ::cuda::make_constant_iterator(1),
 #else

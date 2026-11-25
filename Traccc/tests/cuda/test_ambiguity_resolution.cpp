@@ -20,10 +20,14 @@
 #include <vecmem/utils/cuda/async_copy.hpp>
 #include <vecmem/utils/cuda/stream_wrapper.hpp>
 
+// CUDA include(s).
+#include <cuda_runtime_api.h>
+
 // GTest include(s).
 #include <gtest/gtest.h>
 
 // System include(s).
+#include <cstddef>
 #include <thread>
 
 using namespace traccc;
@@ -127,6 +131,74 @@ TEST(CUDAAmbiguitySolverTests, GreedyResolverTest0) {
     ASSERT_EQ(res_trk_cands.tracks.size(), 1u);
     ASSERT_TRUE(find_pattern(res_trk_cands, {12, 10, 9, 8, 7, 6}));
   }
+}
+
+/// Memory resource filling every allocation with 0xFF bytes, so that reading
+/// memory that was never written gives huge values instead of (usually) zero.
+class poisoned_memory_resource : public vecmem::memory_resource {
+ public:
+  explicit poisoned_memory_resource(vecmem::memory_resource& upstream)
+      : m_upstream(upstream) {}
+
+ private:
+  void* do_allocate(std::size_t bytes, std::size_t alignment) override {
+    void* ptr = m_upstream.allocate(bytes, alignment);
+    EXPECT_EQ(cudaMemset(ptr, 0xFF, bytes), cudaSuccess);
+    EXPECT_EQ(cudaDeviceSynchronize(), cudaSuccess);
+    return ptr;
+  }
+  void do_deallocate(void* ptr, std::size_t bytes,
+                     std::size_t alignment) override {
+    m_upstream.deallocate(ptr, bytes, alignment);
+  }
+  bool do_is_equal(
+      const vecmem::memory_resource& other) const noexcept override {
+    return this == &other;
+  }
+
+  vecmem::memory_resource& m_upstream;
+};
+
+// Tracks rejected for having too few measurements must not leave
+// uninitialized measurement IDs behind in the resolver's working buffers.
+TEST(CUDAAmbiguitySolverTests, GreedyResolverRejectedTracksPoisonedMemory) {
+  // Memory resource used by the EDM.
+  vecmem::cuda::managed_memory_resource mng_mr;
+  poisoned_memory_resource poisoned_mr{mng_mr};
+
+  // Cuda stream
+  vecmem::cuda::stream_wrapper vecmem_stream;
+  traccc::cuda::stream_wrapper stream{vecmem_stream.stream()};
+
+  // Cuda copy objects
+  vecmem::cuda::async_copy copy{stream.cudaStream()};
+
+  edm::measurement_collection::host measurements{mng_mr};
+  fill_measurements(measurements, 100);
+
+  edm::track_container<default_algebra>::host trk_cands{
+      mng_mr, vecmem::get_data(measurements)};
+  fill_pattern(trk_cands, 0.23f, {5, 1, 11, 3});
+  fill_pattern(trk_cands, 0.85f, {12, 10, 9, 8, 7, 6});
+  fill_pattern(trk_cands, 0.42f, {4, 2, 13});
+
+  traccc::cuda::greedy_ambiguity_resolution_algorithm::config_type
+      resolution_config;
+  resolution_config.min_meas_per_track = 5;
+
+  traccc::cuda::greedy_ambiguity_resolution_algorithm resolution_alg_cuda(
+      resolution_config, {poisoned_mr}, copy, stream);
+
+  auto res_trk_cands_buffer = resolution_alg_cuda(
+      edm::track_container<default_algebra>::const_data(trk_cands));
+  stream.synchronize();
+  ASSERT_EQ(cudaGetLastError(), cudaSuccess);
+
+  edm::track_container<default_algebra>::const_device res_trk_cands(
+      res_trk_cands_buffer);
+  // Only the second track with six measurements is accepted
+  ASSERT_EQ(res_trk_cands.tracks.size(), 1u);
+  ASSERT_TRUE(find_pattern(res_trk_cands, {12, 10, 9, 8, 7, 6}));
 }
 
 TEST(CUDAAmbiguitySolverTests, GreedyResolverTest1) {
