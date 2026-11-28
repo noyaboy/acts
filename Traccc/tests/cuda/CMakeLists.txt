@@ -41,6 +41,7 @@ traccc_add_test(
     test_copy.cu
     test_grid2.cpp
     test_grid2.cu
+    test_seed_parameter_estimation.cpp
     test_spacepoint_formation.cpp
     test_thrust.cu
     test_sync.cu
