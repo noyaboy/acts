@@ -226,6 +226,8 @@ class full_chain_algorithm
 
   bool usingGBTS;
   bool usingHough;
+  /// Fit the found tracks, because track finding ran no smoother
+  bool m_run_fitting;
 
   /// @}
 };  // class full_chain_algorithm

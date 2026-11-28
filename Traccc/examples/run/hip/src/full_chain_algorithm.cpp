@@ -136,7 +136,8 @@ full_chain_algorithm::full_chain_algorithm(
                 m_copy, m_stream, logger->cloneWithSuffix("TrackFittingAlg"),
                 m_await_function),
       usingGBTS(useGBTS),
-      usingHough(useHough) {
+      usingHough(useHough),
+      m_run_fitting(finding_config.run_smoother == smoother_type::e_none) {
   // Tell the user what device is being used.
   int device = 0;
   HIP_ERROR_CHECK(hipGetDevice(&device));
@@ -185,10 +186,17 @@ full_chain_algorithm::output_type full_chain_algorithm::operator()(
     const finding_algorithm::output_type track_candidates =
         m_finding(m_device_detector, m_field, measurements, track_params);
 
+    // The MBF and Kalman smoothers already fit the tracks during track
+    // finding. Without a smoother, run the track fitting (asynchronously).
+    fitting_algorithm::output_type track_states;
+    if (m_run_fitting) {
+      track_states = m_fitting(m_device_detector, m_field, track_candidates);
+    }
+
     // Copy a limited amount of result data back to the host.
-    const auto host_tracks =
-        m_copy.to(track_candidates.tracks, m_cached_pinned_host_mr, nullptr,
-                  vecmem::copy::type::device_to_host);
+    const auto host_tracks = m_copy.to(
+        (m_run_fitting ? track_states : track_candidates).tracks,
+        m_cached_pinned_host_mr, nullptr, vecmem::copy::type::device_to_host);
     output_type result{m_host_mr};
     vecmem::copy host_copy;
     host_copy(host_tracks, result)->wait();
