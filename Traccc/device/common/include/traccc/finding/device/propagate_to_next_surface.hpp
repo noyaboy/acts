@@ -85,13 +85,19 @@ struct propagate_to_next_surface_payload {
 /// @param[in] det_data_ptr       Pointer to the tracking detector description
 /// @param[in] field_data         View object to the magnetic field
 /// @param[in,out] payload      The function call payload
+/// @param[out] n_steps_out       If not null: accepted Runge-Kutta steps of
+///                               this call (profiling instrumentation)
+/// @param[out] n_trials_out      If not null: Runge-Kutta step trials,
+///                               including rejected step-size retries
 ///
 template <typename propagator_t, typename bfield_t>
 TRACCC_HOST_DEVICE inline void propagate_to_next_surface(
     global_index_t globalIndex, const finding_config& cfg,
     const typename propagator_t::detector_type* const det_data_ptr,
     const bfield_t& field_data,
-    const propagate_to_next_surface_payload& payload);
+    const propagate_to_next_surface_payload& payload,
+    unsigned int* n_steps_out = nullptr,
+    unsigned int* n_trials_out = nullptr);
 
 }  // namespace traccc::device
 

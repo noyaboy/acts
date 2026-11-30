@@ -29,7 +29,8 @@ TRACCC_HOST_DEVICE inline void propagate_to_next_surface(
     const global_index_t globalIndex, const finding_config& cfg,
     const typename propagator_t::detector_type* const det_data_ptr,
     const bfield_t& field_data,
-    const propagate_to_next_surface_payload& payload) {
+    const propagate_to_next_surface_payload& payload,
+    unsigned int* const n_steps_out, unsigned int* const n_trials_out) {
   using algebra_t = typename propagator_t::detector_type::algebra_type;
   using scalar_t = detray::dscalar<algebra_t>;
 
@@ -122,6 +123,19 @@ TRACCC_HOST_DEVICE inline void propagate_to_next_surface(
   propagator.propagate(
       propagation, detray::tie(aborter_state, updater_state, interactor_state,
                                momentum_aborter_state, ckf_aborter_state));
+
+  // Profiling instrumentation (traccc-profile #80): the CKF aborter runs once
+  // before the first step and once after every accepted step, so count - 1 is
+  // the number of accepted Runge-Kutta steps; the stepper's trial counter adds
+  // the rejected adaptive-step-size retries.
+  if (n_steps_out != nullptr) {
+    *n_steps_out = ckf_aborter_state.count > 0u ? ckf_aborter_state.count - 1u
+                                                : 0u;
+  }
+  if (n_trials_out != nullptr) {
+    *n_trials_out =
+        static_cast<unsigned int>(propagation.stepping().n_total_trials());
+  }
 
   // If a surface found, add the parameter for the next step
   if (ckf_aborter_state.success) {
