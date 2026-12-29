@@ -54,7 +54,7 @@ namespace traccc::cuda {
 /// At least as much as is implemented in the project at any given moment.
 ///
 class full_chain_algorithm
-    : public algorithm<edm::track_collection<default_algebra>::host(
+    : public algorithm<edm::track_collection<default_algebra>::buffer(
           const edm::silicon_cell_collection::host&)>,
       public messaging {
  public:
@@ -74,7 +74,8 @@ class full_chain_algorithm
 
   /// Device data shared by all instances of the algorithm
   ///
-  /// It must outlive every algorithm that was constructed with it.
+  /// It must outlive every algorithm that was constructed with it, and every
+  /// track buffer that those algorithms returned.
   ///
   struct shared_data {
     /// Constructor
@@ -156,7 +157,8 @@ class full_chain_algorithm
   /// Reconstruct track parameters in the entire detector
   ///
   /// @param cells The cells for every detector module in the event
-  /// @return The track parameters reconstructed
+  /// @return The reconstructed tracks, in (pinned) host memory that is owned by
+  ///         the buffer. It is not reused before the buffer is deleted.
   ///
   output_type operator()(
       const edm::silicon_cell_collection::host& cells) const override;

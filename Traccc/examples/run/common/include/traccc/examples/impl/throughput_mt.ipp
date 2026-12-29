@@ -10,6 +10,7 @@
 
 // Local include(s).
 #include "traccc/examples/await_strategy.hpp"
+#include "traccc/examples/impl/number_of_tracks.hpp"
 #include "traccc/examples/make_magnetic_field.hpp"
 
 // Project include(s)
@@ -222,7 +223,7 @@ int throughput_mt(std::string_view description, int argc, char* argv[],
     process_event =
         [&](std::size_t slot,
             const edm::silicon_cell_collection::host& cells) -> std::size_t {
-      return (*algs.at(slot))(cells).size();
+      return details::number_of_tracks((*algs.at(slot))(cells));
     };
   } else {
     throw std::invalid_argument("Unknown reconstruction stage");
