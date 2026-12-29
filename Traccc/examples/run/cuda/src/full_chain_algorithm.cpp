@@ -193,9 +193,28 @@ full_chain_algorithm::output_type full_chain_algorithm::operator()(
     const auto host_tracks =
         m_copy.to(track_candidates.tracks, m_cached_pinned_host_mr, nullptr,
                   vecmem::copy::type::device_to_host);
+
+    // Fill the result directly from the pinned memory. A generic vecmem copy
+    // would first allocate and zero all the vectors, and only then fill them.
+    const edm::track_collection<default_algebra>::const_view tracks_view =
+        host_tracks;
+    const edm::track_collection<default_algebra>::const_device tracks{
+        tracks_view};
     output_type result{m_host_mr};
-    vecmem::copy host_copy;
-    host_copy(host_tracks, result)->wait();
+    auto fill = [](auto& to, const auto& from) {
+      to.assign(from.data(), from.data() + from.size());
+    };
+    fill(result.fit_outcome(), tracks.fit_outcome());
+    fill(result.params(), tracks.params());
+    fill(result.ndf(), tracks.ndf());
+    fill(result.chi2(), tracks.chi2());
+    fill(result.pval(), tracks.pval());
+    fill(result.nholes(), tracks.nholes());
+    result.constituent_links().reserve(tracks.size());
+    for (const auto links : tracks.constituent_links()) {
+      result.constituent_links().emplace_back(links.data(),
+                                              links.data() + links.size());
+    }
     return result;
 
   }
