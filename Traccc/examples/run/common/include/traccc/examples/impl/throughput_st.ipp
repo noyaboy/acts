@@ -9,6 +9,7 @@
 #pragma once
 
 // Local include(s).
+#include "traccc/examples/impl/number_of_tracks.hpp"
 #include "traccc/examples/make_magnetic_field.hpp"
 
 // Project include(s)
@@ -181,7 +182,7 @@ int throughput_st(std::string_view description, int argc, char* argv[],
   } else if (throughput_opts.reco_stage == opts::throughput::stage::full) {
     process_event =
         [&](const edm::silicon_cell_collection::host& cells) -> std::size_t {
-      return (*alg)(cells).size();
+      return details::number_of_tracks((*alg)(cells));
     };
   } else {
     throw std::invalid_argument("Unknown reconstruction stage");

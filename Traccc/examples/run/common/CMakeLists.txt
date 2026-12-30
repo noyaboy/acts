@@ -18,6 +18,7 @@ traccc_add_library(traccc_examples_common examples_common TYPE SHARED
    "src/print_fitted_tracks_statistics.cpp"
    "include/traccc/examples/throughput_mt.hpp"
    "include/traccc/examples/throughput_st.hpp"
+   "include/traccc/examples/impl/number_of_tracks.hpp"
    "include/traccc/examples/impl/throughput_mt.ipp"
    "include/traccc/examples/impl/throughput_st.ipp"
 )
