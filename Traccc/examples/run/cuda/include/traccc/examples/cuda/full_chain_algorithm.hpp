@@ -75,7 +75,7 @@ class full_chain_algorithm
   /// Device data shared by all instances of the algorithm
   ///
   /// It must outlive every algorithm that was constructed with it, and every
-  /// track buffer that those algorithms returned.
+  /// buffer that those algorithms returned.
   ///
   struct shared_data {
     /// Constructor
@@ -160,15 +160,20 @@ class full_chain_algorithm
   /// @return The reconstructed tracks, in (pinned) host memory that is owned by
   ///         the buffer. It is not reused before the buffer is deleted.
   ///
+  /// @note The memory comes from the memory pool in @c shared_data, so the
+  ///       returned buffer must be deleted before the @c shared_data object
+  ///       that the algorithm was constructed with.
+  ///
   output_type operator()(
       const edm::silicon_cell_collection::host& cells) const override;
 
   /// Reconstruct track seeds in the entire detector
   ///
   /// @param cells The cells for every detector module in the event
-  /// @return The track seeds reconstructed
+  /// @return The parameters of the track seeds, in (pinned) host memory that is
+  ///         owned by the buffer. The lifetime rule of @c operator() applies.
   ///
-  bound_track_parameters_collection_types::host seeding(
+  bound_track_parameters_collection_types::buffer seeding(
       const edm::silicon_cell_collection::host& cells) const;
 
  private:

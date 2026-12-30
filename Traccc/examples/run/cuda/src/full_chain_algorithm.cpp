@@ -207,7 +207,7 @@ full_chain_algorithm::output_type full_chain_algorithm::operator()(
   }
 }
 
-bound_track_parameters_collection_types::host full_chain_algorithm::seeding(
+bound_track_parameters_collection_types::buffer full_chain_algorithm::seeding(
     const edm::silicon_cell_collection::host& cells) const {
   if (usingGBTS && usingHough) {
     throw std::invalid_argument(
@@ -243,14 +243,10 @@ bound_track_parameters_collection_types::host full_chain_algorithm::seeding(
     const seed_parameter_estimation_algorithm::output_type track_params =
         m_track_parameter_estimation(m_field, measurements, spacepoints, seeds);
 
-    // Copy a limited amount of result data back to the host.
-    const auto host_seeds = m_copy.to(track_params, m_cached_pinned_host_mr,
-                                      vecmem::copy::type::device_to_host);
-    bound_track_parameters_collection_types::host result{&m_host_mr};
-    vecmem::copy host_copy;
-    host_copy(host_seeds, result)->wait();
-    return result;
-
+    // Copy a limited amount of result data back to the host. The buffer is
+    // returned as is, without a second copy on the host.
+    return m_copy.to(track_params, m_cached_pinned_host_mr,
+                     vecmem::copy::type::device_to_host);
   }
   // If not, copy the measurements back to the host, and return a dummy
   // object.
